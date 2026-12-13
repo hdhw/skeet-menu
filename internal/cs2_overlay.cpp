@@ -25,11 +25,17 @@ constexpr std::uintptr_t kViewMatrix = 0x25643D0;
 constexpr std::uintptr_t kHealth = 0x34C, kMaxHealth = 0x348;
 constexpr std::uintptr_t kTeam = 0x3E7, kLifeState = 0x354;
 constexpr std::uintptr_t kSceneNode = 0x330, kCollision = 0x340;
+constexpr std::uintptr_t kSceneOwner = 0x30; // CGameSceneNode::m_pOwner
 constexpr std::uintptr_t kAbsOrigin = 0xC8, kDormant = 0x103;
 constexpr std::uintptr_t kPawnHandle = 0x92C, kPlayerName = 0x6FC;
 constexpr std::uintptr_t kMins = 0x40, kMaxs = 0x4C; // CCollisionProperty
 struct Vec3 { float x = 0, y = 0, z = 0; };
 struct Matrix { float m[4][4]{}; };
+// VectorWS here is three float32 values, not doubles: m_vecAbsOrigin starts
+// at 0xC8 and m_angAbsRotation starts at 0xD4. The pinned dumper's
+// src/analysis/offsets.rs::local_pawn test also reads x/y/z as f32.
+static_assert(sizeof(Vec3) == 0xD4 - kAbsOrigin);
+static_assert(sizeof(Matrix) == 16 * sizeof(float));
 struct Box { float left = 0, top = 0, right = 0, bottom = 0; };
 enum class LayoutState { unavailable, unique, ambiguous };
 struct Layout {
@@ -101,12 +107,15 @@ bool Project(const Vec3& world, const Matrix& matrix, ImVec2 viewport, ImVec2& s
     if (!Finite(world) || !Finite(matrix) || !std::isfinite(viewport.x) || !std::isfinite(viewport.y) ||
         viewport.x < 1 || viewport.y < 1) return false;
     const auto& m = matrix.m;
-    const float w = m[3][0]*world.x + m[3][1]*world.y + m[3][2]*world.z + m[3][3];
+    // Keep dot products in double precision so world translation cancellation
+    // cannot amplify float rounding before the perspective divide. Memory
+    // remains the verified float32 game layout.
+    const double w = double(m[3][0])*world.x + double(m[3][1])*world.y + double(m[3][2])*world.z + m[3][3];
     if (!std::isfinite(w) || w <= .001f) return false;
-    const float x = (m[0][0]*world.x + m[0][1]*world.y + m[0][2]*world.z + m[0][3]) / w;
-    const float y = (m[1][0]*world.x + m[1][1]*world.y + m[1][2]*world.z + m[1][3]) / w;
+    const double x = (double(m[0][0])*world.x + double(m[0][1])*world.y + double(m[0][2])*world.z + m[0][3]) / w;
+    const double y = (double(m[1][0])*world.x + double(m[1][1])*world.y + double(m[1][2])*world.z + m[1][3]) / w;
     if (!std::isfinite(x) || !std::isfinite(y) || std::fabs(x)>32768 || std::fabs(y)>32768) return false;
-    screen = ImVec2((x+1)*viewport.x*.5f, (1-y)*viewport.y*.5f);
+    screen = ImVec2(static_cast<float>((x+1)*viewport.x*.5), static_cast<float>((1-y)*viewport.y*.5));
     return std::isfinite(screen.x) && std::isfinite(screen.y);
 }
 bool ScreenBounds(const Vec3& origin, const Vec3& mins, const Vec3& maxs,
@@ -129,8 +138,9 @@ bool ScreenBounds(const Vec3& origin, const Vec3& mins, const Vec3& maxs,
         box.right>0 && box.bottom>0 && box.left<viewport.x && box.top<viewport.y;
 }
 bool ReadScene(std::uintptr_t pawn, Vec3& origin, bool& dormant) noexcept {
-    std::uintptr_t node=0; std::uint8_t sleeping=0;
-    if (!ReadPointer(pawn+kSceneNode,node) || !Read(node+kAbsOrigin,origin) ||
+    std::uintptr_t node=0, owner=0; std::uint8_t sleeping=0;
+    if (!ReadPointer(pawn+kSceneNode,node) || !ReadPointer(node+kSceneOwner,owner) || owner!=pawn ||
+        !Read(node+kAbsOrigin,origin) ||
         !Read(node+kDormant,sleeping) || !Finite(origin)) return false;
     dormant=sleeping!=0; return true;
 }
@@ -247,6 +257,7 @@ void Render() {
         ++rendered;
     }
     draw->PopClipRect();
-    std::snprintf(status,sizeof(status),"CS2 %d | %u players drawn | layout 0x%zX",build,rendered,layout.stride);
+    std::snprintf(status,sizeof(status),"CS2 %d | %u players | layout 0x%zX | draw %.0fx%.0f",
+                  build,rendered,layout.stride,viewport.x,viewport.y);
 }
 } // namespace cs2_overlay

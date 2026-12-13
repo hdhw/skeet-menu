@@ -2,7 +2,7 @@
 
 Classic green Skeet / Gamesense menu reconstruction for an existing Dear ImGui application. Fixed **660 × 560** layout, textured panels, rainbow trim, silhouette tabs, and custom controls.
 
-This **`cs2-internal-esp`** branch also builds **`skeet.vip.dll`**, an experimental Windows x64 D3D11 internal version targeting **CS2 build 14201**. Active Visuals controls cover player boxes, health bars, names, distance, teammates, and dormant filtering. The other menu pages remain UI controls. The original menu-only package is on [`main`](https://github.com/hdhw/skeet-menu/tree/main).
+This **`cs2-internal-esp`** branch also builds **`skeet.vip.dll`**, an experimental Windows x64 D3D11 internal version targeting **CS2 build 14201**. Version 0.2 adds bunny hop, a hold-key aimbot, and a fix for mismatched window/backbuffer projection. The original menu-only package is on [`main`](https://github.com/hdhw/skeet-menu/tree/main).
 
 ![Rage menu](docs/previews/rage.png)
 
@@ -14,11 +14,13 @@ Run `build-internal.bat` with Visual Studio 2022 C++ Build Tools, its CMake comp
 build-internal.bat -DIMGUI_DIR=C:/src/imgui -DMINHOOK_DIR=C:/src/minhook
 ```
 
-Press **Insert** to show or hide the menu. The ESP reader checks build **14201**, pinned to offset data generated **December 8, 2026**, and stops on incompatible or unvalidated layouts. The DLL has not been validated with BlackBox/manual mapping or in CS2. See [internal build details](docs/internal.md) for dependencies, limitations, and the shutdown/status exports.
+Press **Insert** to show or hide the menu. Enable **Misc → Bunny hop** and hold Space, or enable **Legit → Aimbot → Enabled** and hold Mouse 4. Both features default to off and pause while the menu is open or the game loses focus. The reader checks build **14201**, pinned to offset data generated **December 8, 2026**, and stops on incompatible or unvalidated layouts. Restart the game before loading a replacement DLL; the previous instance remains mapped. See [internal build details](docs/internal.md) for controls and limitations.
+
+Active Visuals controls cover boxes, health bars, names, distance, teammates, and dormant filtering. Aim uses approximate collision-box anchors, angular FOV, smoothing, and an optional **Spotted by you** filter. The filter reads the game's spotted mask and does not perform a visibility raycast. Other menu features remain local UI state.
 
 DLL configuration slots save under `%LOCALAPPDATA%/skeet.vip/configs/`.
 
-Validation: the x64 Release DLL compiled with no warnings. A separate D3D11 test application loaded it with `LoadLibraryW` and passed rendering, Insert close/reopen, resize, render-target preservation, and shutdown checks. Synthetic reader tests covered layout validation, unreadable memory, projection, bounds, and names. These checks do not validate live CS2 data or BlackBox/manual mapping.
+Validation: the x64 Release DLL compiled without warnings and passed the separate D3D11 host's rendering, Insert, resize, state-restoration, and shutdown checks. The new projection regression passed with an 800 × 640 client and both 900 × 700 and 1600 × 1280 backbuffers. Synthetic tests cover layout validation, guarded reads, projection, bounds, and names. New gameplay features and corrected projection still require live CS2 testing; BlackBox/manual-map compatibility is not established by these checks.
 
 Actual DLL output in the separate D3D11 test application:
 

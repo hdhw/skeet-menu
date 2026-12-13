@@ -75,6 +75,7 @@ if(SKEET_BUILD_INTERNAL)
         internal/entry.cpp
         internal/dx11_host.cpp
         internal/cs2_overlay.cpp
+        internal/cs2_features.cpp
         "${IMGUI_DIR}/backends/imgui_impl_win32.cpp"
         "${IMGUI_DIR}/backends/imgui_impl_dx11.cpp"
     )

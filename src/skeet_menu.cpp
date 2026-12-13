@@ -260,16 +260,16 @@ void Legit() {
     Panel(103,31,254,503,"Aimbot");
     Check(103,52,"Enabled",false,true);
     Combo(103,70,"Weapon type",{"Global","Pistols","Snipers","Rifles","SMGs","Shotguns"});
-    Combo(103,110,"Activation type",{"Always on","On key","Toggle"});
+    Combo(103,110,"Activation type",{"Hold key (Mouse 4 default)"});
     Combo(103,150,"Target hitbox",{"Head","Chest","Stomach","Nearest"});
-    Slider(103,190,"Maximum FOV",2,0,30,"°");
+    Slider(103,190,"Maximum FOV",3,1,30,"°");
     Slider(103,220,"Smooth aim",25,1,100,"%");
     Slider(103,250,"Recoil compensation",50,0,100,"%");
     Check(103,283,"Automatic fire");
     Check(103,301,"Automatic penetration");
     Check(103,319,"Smoke check",true);
     Check(103,337,"Flash check",true);
-    Check(103,355,"Visible only",true);
+    Check(103,355,"Spotted by you",true);
     Panel(378,31,255,285,"Triggerbot");
     Check(378,52,"Enabled",false,true);
     Combo(378,70,"Target hitbox",{"Head","Chest","Stomach","Arms","Legs"},1,true);
@@ -576,6 +576,24 @@ void Render(bool* open) {
     ImGui::End(); ImGui::PopStyleVar(5); ImGui::PopFont();
 }
 bool IsBindingKey() { return !listening.empty(); }
+GameplaySettings GetGameplaySettings() {
+    GameplaySettings result;
+    const auto value = [](const char* id, Value initial = {}) {
+        const auto entry = values.find(id);
+        return entry == values.end() ? initial : entry->second;
+    };
+    const auto aim = value("Legit/Aimbot/Enabled");
+    result.bunny_hop = value("Misc/Miscellaneous/Bunny hop").b;
+    result.aimbot = aim.b;
+    result.activation_key = aim.key;
+    result.target_hitbox = std::clamp(value("Legit/Aimbot/Target hitbox").i, 0, 3);
+    result.fov_degrees = static_cast<float>(std::clamp(
+        value("Legit/Aimbot/Maximum FOV", Value{false,3}).i, 1, 30));
+    result.smoothing = static_cast<float>(std::clamp(
+        value("Legit/Aimbot/Smooth aim", Value{false,25}).i, 1, 100));
+    result.visible_only = value("Legit/Aimbot/Spotted by you", Value{true}).b;
+    return result;
+}
 EspSettings GetEspSettings() {
     EspSettings result;
     const auto value = [](const char* label, bool initial = false) {

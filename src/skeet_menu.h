@@ -16,6 +16,12 @@ struct EspSettings {
     float name_color[3] = {.61f, .75f, .22f};
 };
 EspSettings GetEspSettings();
+struct GameplaySettings {
+    bool bunny_hop = false, aimbot = false, visible_only = true;
+    int activation_key = 0, target_hitbox = 0;
+    float fov_degrees = 3, smoothing = 25;
+};
+GameplaySettings GetGameplaySettings();
 // Defaults to configs/ for library hosts; the DLL supplies a per-user folder.
 void SetConfigDirectory(const std::filesystem::path& directory);
 }

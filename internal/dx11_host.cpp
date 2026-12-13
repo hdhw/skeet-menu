@@ -14,6 +14,7 @@
 #include "backends/imgui_impl_dx11.h"
 #include "skeet_menu.h"
 #include "cs2_overlay.h"
+#include "cs2_features.h"
 #include "dx11_host.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
@@ -104,6 +105,7 @@ LRESULT CALLBACK OverlayWindowProc(HWND window, UINT message, WPARAM wparam, LPA
 // Must run from a hooked Present (or failed initialization on that same
 // thread), while ui_mutex is held. Never destroy renderer state on the worker.
 void CleanupOverlay() {
+    cs2_features::Shutdown();
     if (target_window && previous_proc) {
         const auto current = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(target_window, GWLP_WNDPROC));
         if (current == OverlayWindowProc)
@@ -133,6 +135,35 @@ bool CreateTargetView(IDXGISwapChain* chain) {
     ComPtr<ID3D11Texture2D> buffer;
     if (FAILED(chain->GetBuffer(0, IID_PPV_ARGS(buffer.GetAddressOf())))) return false;
     return SUCCEEDED(device->CreateRenderTargetView(buffer.Get(), nullptr, target_view.ReleaseAndGetAddressOf()));
+}
+
+// The pinned DX11 backend assumes one framebuffer pixel per ImGui unit.
+// Win32 input and ESP projection use logical client units; stretch the final
+// geometry into the real backbuffer so the game and overlay share a viewport.
+void FitDrawDataToBackbuffer(ImDrawData* data) {
+    if (!data || data->DisplaySize.x <= 0 || data->DisplaySize.y <= 0) return;
+    ComPtr<ID3D11Resource> resource;
+    target_view->GetResource(resource.GetAddressOf());
+    ComPtr<ID3D11Texture2D> texture;
+    if (FAILED(resource.As(&texture))) return;
+    D3D11_TEXTURE2D_DESC desc{}; texture->GetDesc(&desc);
+    if (!desc.Width || !desc.Height) return;
+    const float scale_x = static_cast<float>(desc.Width) / data->DisplaySize.x;
+    const float scale_y = static_cast<float>(desc.Height) / data->DisplaySize.y;
+    if (scale_x != 1.f || scale_y != 1.f) {
+        for (ImDrawList* list : data->CmdLists) {
+            for (auto& vertex : list->VtxBuffer) {
+                vertex.pos.x *= scale_x; vertex.pos.y *= scale_y;
+            }
+            for (auto& command : list->CmdBuffer) {
+                command.ClipRect.x *= scale_x; command.ClipRect.z *= scale_x;
+                command.ClipRect.y *= scale_y; command.ClipRect.w *= scale_y;
+            }
+        }
+        data->DisplayPos.x *= scale_x; data->DisplayPos.y *= scale_y;
+        data->DisplaySize = ImVec2(static_cast<float>(desc.Width),static_cast<float>(desc.Height));
+    }
+    data->FramebufferScale = ImVec2(1,1);
 }
 
 bool InitializeOverlay(IDXGISwapChain* chain) {
@@ -208,6 +239,17 @@ LRESULT CALLBACK OverlayWindowProc(HWND window, UINT message, WPARAM wparam, LPA
         if (menu_context && window == target_window && !stop_requested.load(std::memory_order_acquire)) {
             ContextScope scope(menu_context);
             ImGuiIO& io = ImGui::GetIO();
+            if (message == WM_KEYDOWN || message == WM_KEYUP)
+                cs2_features::OnWindowKeyboard(static_cast<unsigned>(wparam),
+                    message == WM_KEYDOWN, static_cast<std::uintptr_t>(GetMessageExtraInfo()));
+            if (message == WM_INPUT) {
+                RAWINPUT raw{}; UINT size = sizeof(raw);
+                if (GetRawInputData(reinterpret_cast<HRAWINPUT>(lparam), RID_INPUT, &raw,
+                        &size, sizeof(RAWINPUTHEADER)) != UINT(-1) &&
+                    raw.header.dwType == RIM_TYPEKEYBOARD && raw.header.hDevice)
+                    cs2_features::OnRawKeyboard(raw.data.keyboard.VKey,
+                        (raw.data.keyboard.Flags & RI_KEY_BREAK) == 0);
+            }
             if (message == WM_KEYDOWN && wparam == VK_INSERT && (lparam & (1LL << 30)) == 0 &&
                 !skeet::IsBindingKey()) {
                 menu_open = !menu_open;
@@ -259,6 +301,7 @@ HRESULT STDMETHODCALLTYPE PresentHook(IDXGISwapChain* chain, UINT sync_interval,
                         ImGui_ImplDX11_NewFrame();
                         ImGui_ImplWin32_NewFrame();
                         ImGui::NewFrame();
+                        cs2_features::Tick(menu_open, GetForegroundWindow() == target_window);
                         cs2_overlay::Render();
                         if (menu_open) {
                             skeet::Render(&menu_open);
@@ -268,13 +311,15 @@ HRESULT STDMETHODCALLTYPE PresentHook(IDXGISwapChain* chain, UINT sync_interval,
                                 ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
                                 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing;
                             if (ImGui::Begin("##skeet_vip_status", nullptr, diagnostic_flags)) {
-                                ImGui::TextColored(ImVec4(.61f,.75f,.22f,1), "skeet.vip");
+                                ImGui::TextColored(ImVec4(.61f,.75f,.22f,1), "skeet.vip 0.2");
                                 ImGui::TextUnformatted(cs2_overlay::StatusText());
+                                ImGui::TextUnformatted(cs2_features::StatusText());
                                 ImGui::TextDisabled("Insert: menu | Visuals: ESP");
                             }
                             ImGui::End();
                         }
                         ImGui::Render();
+                        FitDrawDataToBackbuffer(ImGui::GetDrawData());
                         AdditionalPipelineState state(context.Get());
                         ID3D11RenderTargetView* view = target_view.Get();
                         context->OMSetRenderTargets(1, &view, nullptr);
