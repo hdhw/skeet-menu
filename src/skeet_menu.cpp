@@ -31,6 +31,7 @@ std::string listening;
 std::string notice;
 double notice_until = 0;
 int profile = 0;
+std::filesystem::path config_directory = "configs";
 const char* tabs[] = {"Rage","Legit","Anti-aim","Visuals","Misc","Skins","Players","Config"};
 
 ImVec2 P(float x, float y) { return ImVec2(origin.x+x,origin.y+y); }
@@ -322,10 +323,10 @@ void Visuals() {
     Panel(103,31,254,330,"Player ESP");
     Check(103,52,"Activation type",true,true);
     Check(103,70,"Teammates");
-    Check(103,88,"Dormant",true);
-    Check(103,106,"Bounding box"); Swatch(317,109,"Bounding box");
-    Check(103,124,"Health bar");
-    Check(103,142,"Name"); Swatch(317,145,"Name");
+    Check(103,88,"Dormant");
+    Check(103,106,"Bounding box",true); Swatch(317,109,"Bounding box");
+    Check(103,124,"Health bar",true);
+    Check(103,142,"Name",true); Swatch(317,145,"Name");
     Combo(103,160,"Flags",{"Money","Armor","Scoped","Flashed","Reloading","Bomb"},0,true);
     Check(103,201,"Weapon text");
     Check(103,219,"Weapon icon"); Swatch(317,222,"Weapon icon");
@@ -433,10 +434,10 @@ void Players() {
     }
 }
 std::filesystem::path ProfilePath() {
-    return std::filesystem::path("configs")/("profile_"+std::to_string(profile+1)+".cfg");
+    return config_directory/("profile_"+std::to_string(profile+1)+".cfg");
 }
 void Save() {
-    std::error_code error; std::filesystem::create_directories("configs",error);
+    std::error_code error; std::filesystem::create_directories(config_directory,error);
     std::ofstream out(ProfilePath());
     if(out) {
         out << "skeet-imgui 2\n" << accent[0] << ' ' << accent[1] << ' ' << accent[2] << ' ' << weapon << '\n';
@@ -575,4 +576,30 @@ void Render(bool* open) {
     ImGui::End(); ImGui::PopStyleVar(5); ImGui::PopFont();
 }
 bool IsBindingKey() { return !listening.empty(); }
+EspSettings GetEspSettings() {
+    EspSettings result;
+    const auto value = [](const char* label, bool initial = false) {
+        const auto entry = values.find(std::string("Visuals/Player ESP/") + label);
+        return entry == values.end() ? Value{initial,0,0,0} : entry->second;
+    };
+    const auto activation = value("Activation type", true);
+    result.enabled = activation.b;
+    if (result.enabled && activation.key >= ImGuiKey_NamedKey_BEGIN &&
+        activation.key < ImGuiKey_NamedKey_END)
+        result.enabled = ImGui::IsKeyDown(static_cast<ImGuiKey>(activation.key));
+    result.teammates = value("Teammates").b;
+    result.dormant = value("Dormant").b;
+    result.box = value("Bounding box", true).b;
+    result.health = value("Health bar", true).b;
+    result.name = value("Name", true).b;
+    result.distance = value("Distance").b;
+    const auto box_color = value("Bounding box color");
+    const auto name_color = value("Name color");
+    std::copy(std::begin(box_color.color), std::end(box_color.color), result.box_color);
+    std::copy(std::begin(name_color.color), std::end(name_color.color), result.name_color);
+    return result;
+}
+void SetConfigDirectory(const std::filesystem::path& directory) {
+    if (!directory.empty()) config_directory = directory;
+}
 } // namespace skeet

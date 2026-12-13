@@ -1,16 +1,36 @@
-# Skeet Menu · Dear ImGui
+# skeet.vip · Dear ImGui / CS2 internal alpha
 
 Classic green Skeet / Gamesense menu reconstruction for an existing Dear ImGui application. Fixed **660 × 560** layout, textured panels, rainbow trim, silhouette tabs, and custom controls.
 
+This **`cs2-internal-esp`** branch also builds **`skeet.vip.dll`**, an experimental Windows x64 D3D11 internal version targeting **CS2 build 14201**. Active Visuals controls cover player boxes, health bars, names, distance, teammates, and dormant filtering. The other menu pages remain UI controls. The original menu-only package is on [`main`](https://github.com/hdhw/skeet-menu/tree/main).
+
 ![Rage menu](docs/previews/rage.png)
 
-## Menu only
+## Internal DLL
 
-Three source files. No application entry point, executable, window creation, graphics backend, or bundled Dear ImGui. Add the menu to your own ImGui frame loop. Controls update local UI state; game behavior is not implemented.
+Run `build-internal.bat` with Visual Studio 2022 C++ Build Tools, its CMake component, Windows SDK, and Git installed. It fetches pinned Dear ImGui and MinHook sources, then produces **`bin/skeet.vip.dll`** with a static MSVC runtime. You can also supply local sources:
+
+```bat
+build-internal.bat -DIMGUI_DIR=C:/src/imgui -DMINHOOK_DIR=C:/src/minhook
+```
+
+Press **Insert** to show or hide the menu. The ESP reader checks build **14201**, pinned to offset data generated **December 8, 2026**, and stops on incompatible or unvalidated layouts. The DLL has not been validated with BlackBox/manual mapping or in CS2. See [internal build details](docs/internal.md) for dependencies, limitations, and the shutdown/status exports.
+
+DLL configuration slots save under `%LOCALAPPDATA%/skeet.vip/configs/`.
+
+Validation: the x64 Release DLL compiled with no warnings. A separate D3D11 test application loaded it with `LoadLibraryW` and passed rendering, Insert close/reopen, resize, render-target preservation, and shutdown checks. Synthetic reader tests covered layout validation, unreadable memory, projection, bounds, and names. These checks do not validate live CS2 data or BlackBox/manual mapping.
+
+Actual DLL output in the separate D3D11 test application:
+
+![skeet.vip internal test host](docs/previews/internal.png)
+
+## Menu integration
+
+The three `src/` files can still be integrated into your own ImGui frame loop. The default CMake configuration builds only this menu library. The internal DLL is an optional target enabled with `SKEET_BUILD_INTERNAL=ON`.
 
 - Eight pages: Rage, Legit, Anti-aim, Visuals, Misc, Skins, Players, Config.
 - Interactive checkboxes, dropdowns, multi-selects, sliders, color pickers, and key bindings.
-- Six local configuration slots, saved under the host process's current working directory in `configs/`.
+- Six local configuration slots. Library hosts default to `configs/` under their current working directory; `skeet::SetConfigDirectory()` selects another folder.
 - Drag empty areas of the frame to move the menu.
 
 ## Integration

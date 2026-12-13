@@ -17,6 +17,9 @@ excluding the sampled silhouette data and underlying third-party design.
 Dear ImGui is a separate dependency by Omar Cornut and contributors, available
 under its own MIT license: <https://github.com/ocornut/imgui>. Dear ImGui and
 platform backends are not bundled in this repository.
+The optional internal binary links Dear ImGui and MinHook; their license files
+are included with the binary distribution. MinHook is by Tsuda Kageyu and
+contributors under its own BSD 2-Clause license: <https://github.com/TsudaKageyu/minhook>.
 
 Windows Tahoma fonts are loaded from the host installation when available.
 Font files are not distributed; other systems use Dear ImGui's default font.

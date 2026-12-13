@@ -5,6 +5,9 @@
 /configs/
 /.vs/
 /CMakeUserPresets.json
+/_deps/
+/CMakeCache.txt
+/CMakeFiles/
 imgui.ini
 *.obj
 *.o
