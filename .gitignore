@@ -1,0 +1,17 @@
+# Host builds and local UI settings
+/build/
+/bin/
+/out/
+/configs/
+/.vs/
+/CMakeUserPresets.json
+imgui.ini
+*.obj
+*.o
+*.lib
+*.a
+*.pdb
+*.ilk
+*.exe
+*.dll
+*.log
